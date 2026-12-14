@@ -1,0 +1,31 @@
+name: iPad Playground check
+on:
+  push:
+    branches: [test/ipad-playground]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode and inspect SDKs
+        run: |
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun simctl list runtimes
+      - name: Build the submitted app playground
+        working-directory: iPad/Hy-translator.swiftpm
+        run: |
+          xcodebuild -list -json
+          xcodebuild -scheme Hy-translator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Compile for physical iPad
+        if: always()
+        run: bash iPad/Tests/ios.sh device
+      - name: Launch and exercise on iPad Simulator
+        if: always()
+        run: bash iPad/Tests/ios.sh simulator
