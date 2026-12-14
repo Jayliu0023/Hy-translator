@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
@@ -15,14 +15,15 @@ jobs:
       - name: Select Xcode and inspect SDKs
         run: |
           ls -d /Applications/Xcode*.app
+          if [[ -d /Applications/Xcode_26.5.app ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun simctl list runtimes
       - name: Build the submitted app playground
-        working-directory: iPad/Hy-translator.swiftpm
-        run: |
-          xcodebuild -list -json
-          xcodebuild -scheme Hy-translator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" CODE_SIGNING_ALLOWED=NO -quiet build
+        run: bash iPad/Tests/check-package.sh
       - name: Compile for physical iPad
         if: always()
         run: bash iPad/Tests/ios.sh device

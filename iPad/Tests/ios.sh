@@ -40,6 +40,15 @@ PLIST
 xcrun --sdk iphonesimulator swiftc -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios18.0-simulator" -D IPAD_CHECK -swift-version 5 -parse-as-library -module-name AppModule "${sources[@]}" ../Tests/DeviceChecks.swift -o "$app/HyPadCheck"
 codesign --force --sign - "$app"
 xcrun simctl bootstatus "$device" -b
+if [[ -n "${PLAYGROUND_BUILD:-}" ]]; then
+    bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLAYGROUND_BUILD/Info.plist")
+    xcrun simctl install "$device" "$PLAYGROUND_BUILD"
+    xcrun simctl launch "$device" "$bundle"
+    sleep 6
+    xcrun simctl spawn "$device" launchctl list | grep -F "$bundle" | grep -E '^[0-9]+'
+    echo "Production playground launched and remained alive"
+    xcrun simctl terminate "$device" "$bundle"
+fi
 xcrun simctl install "$device" "$app"
 log="$RUNNER_TEMP/check.log"
 xcrun simctl launch --stdout="$log" --stderr="$RUNNER_TEMP/stderr.log" "$device" local.hytranslator.ipadcheck
