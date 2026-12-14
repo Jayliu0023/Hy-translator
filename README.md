@@ -11,6 +11,7 @@ Read a paper on your Mac and select a term or sentence to see a Simplified Chine
 | 中文 | English |
 | --- | --- |
 | 一次打开多篇文献，在标签间切换。重新启动时恢复标签及 PDF 阅读位置。 | Open several papers in tabs. Reopening the app restores the session and PDF reading positions. |
+| 选中英文，点划词浮窗里的扬声器，或右键选区、已有下划线或高亮，选择「美音朗读」。按 Esc 或点「停止朗读」结束。 | Click the speaker in the translation pop-up or right-click selected or marked text and choose **美音朗读**. Press Esc or click Stop to end playback. |
 | 双击单词或拖选句子，在可拖动的浮窗里看流式译文。滚动和操作侧栏或标签栏时译文保留，单击文献页面即可收起。术语翻译参考所在原句。 | Double-click a word or select a passage for a streaming translation. The pop-up stays visible while you scroll or use the sidebar and tabs. Click the document page to dismiss it, or drag the title bar to move it. Short terms use the surrounding sentence for context. |
 | 按 `⌘F` 搜索当前 PDF 或 Markdown，查看匹配高亮和结果数量。用 Return / Shift+Return 或 `⌘G` / `⌘Shift+G` 切换结果，Esc 关闭。 | Press `⌘F` to search the current PDF or Markdown, with highlighted matches and a result count. Use Return / Shift+Return or `⌘G` / `⌘Shift+G` to navigate, and Esc to close. |
 | 左侧固定侧边栏默认显示「目录」标签，顶部「书签」按钮可展开或收起：PDF 读取内置章节大纲，Markdown 按标题层级生成，点击章节跳转。「我的书签」是次级入口，可添加、跳转和删除手动书签。 | A persistent left sidebar opens the **目录** tab by default; the top **书签** button shows or hides it. It displays: embedded PDF sections or Markdown headings. Click a chapter to jump. The secondary **我的书签** tab adds, opens and removes personal bookmarks. |
@@ -63,6 +64,20 @@ Requires **Apple Silicon and macOS 15 or later**. Install Apple Command Line Too
 
    Launch the app, press `⌘O` to open a PDF with selectable text, and double-click an English word to test translation. The reader and inference server communicate over a local Unix socket.
 
+## 美音朗读 · Read aloud
+
+朗读使用英文原文，跳过中文。每次点击后才开始播放。Kokoro 在本机分段合成，切换文献会停止播放。未安装模型时使用 macOS 自带的美式英语语音。
+
+Speech is opt-in and reads the original English text, skipping Chinese. Kokoro synthesizes locally in short segments. Switching documents stops playback. The built-in macOS US English voice is the fallback.
+
+在源码目录运行以下命令安装 [Kokoro 1.0](https://huggingface.co/hexgrad/Kokoro-82M) 美式女声 `af_heart` 和 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 引擎。首次下载约 141 MB，安装后可离线使用。
+
+Run this command from the source directory to install the local US voice. It verifies the downloads and tests audio synthesis before installation.
+
+```sh
+/usr/bin/python3 install-voice.py
+```
+
 ## 源码构建 · Build from source
 
 ```sh
@@ -92,6 +107,7 @@ open "$PWD/build/Hy-translator.app"
 
 ```sh
 Tests/run-notes.sh "$PWD/work/notes-test"
+Tests/run-notes.sh "$PWD/work/voice-test" --voice  # 需先安装 Kokoro / requires Kokoro
 Tests/run-navigation.sh "$PWD/work/navigation-test"
 ```
 

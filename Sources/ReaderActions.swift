@@ -12,6 +12,10 @@ extension Reader {
             menu.addItem(item)
         }
         add("复制",#selector(contextAction(_:)),"copy")
+        let english=EnglishPassage.clean(passage.text)
+        if !english.isEmpty {
+            add(speech.passage==english ? "停止朗读":"美音朗读",#selector(contextAction(_:)),"speak")
+        }
         add("添加 Note",#selector(contextAction(_:)),"note")
         let saved=notes.data.words.contains { sameTerm($0.term,passage.text) }
         add(saved ? "查看已收藏词汇" : "收藏词汇",#selector(contextAction(_:)),"star")
@@ -46,6 +50,7 @@ extension Reader {
         switch choice.action {
         case "copy":
             NSPasteboard.general.clearContents(); NSPasteboard.general.setString(choice.passage.text,forType:.string)
+        case "speak": speech.toggle(choice.passage.text)
         case "star": saveWord(choice.passage)
         case "note": dismissBubble();margins.addText(choice.passage)
         default:

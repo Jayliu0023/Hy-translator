@@ -43,6 +43,7 @@ private enum Failure:Error {case check(String)}
 @main enum NotesSmoke {
     static var retainedReader:Reader?
     static func main() {
+        signal(SIGPIPE,SIG_IGN)
         let app=NSApplication.shared;app.setActivationPolicy(.regular)
         Task {@MainActor in
             let folder=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
@@ -87,6 +88,32 @@ private enum Failure:Error {case check(String)}
                 let sourceWindow=pdf.convert(pdf.convert(CGPoint(x:source.midX,y:source.midY),from:page),to:nil)
                 let marked=r.margins.markedExcerpt(at:sourceWindow)
                 try check(marked?.text==passage.text,"right-click hit resolves underline without a selection")
+                if CommandLine.arguments.contains("--voice") {
+                    let menu=r.selectionMenu(for:marked!)
+                    guard let speak=menu.items.first(where:{$0.title=="美音朗读"}) else {throw Failure.check("No voice action on underline")}
+                    let chineseOnly=Excerpt(text:"只读中文时不朗读。",example:"",spans:passage.spans)
+                    try check(!r.selectionMenu(for:chineseOnly).items.contains{$0.title=="美音朗读"},"Chinese selections have no English read action")
+                    try check(EnglishPassage.clean("本段 The experi- ment 结果")=="The experiment","filter Chinese and repair PDF word breaks")
+                    r.contextAction(speak)
+                    try await wait("offline audio playback"){r.speech.playing}
+                    try check(r.speech.passage==passage.text && !r.speech.usingSystemVoice,"existing underline plays with the installed Kokoro model")
+                    let escape=key(.keyDown,53,[],r)
+                    NSApp.postEvent(escape,atStart:false);await pause()
+                    try check(!r.speech.isActive && !r.speech.playing,"Escape stops the player")
+                    pdf.setCurrentSelection(selection,animate:false)
+                    try await wait("source bubble"){r.bubble.superview != nil && r.source==passage.text}
+                    r.bubble.speaker.performClick(nil)
+                    try check(r.speech.passage==passage.text,"speaker reads original selection, independent of translation")
+                    r.speech.toggle("第一句 Hello. 第二句 Welcome.")
+                    try check(r.speech.passage=="Hello. Welcome.","switching speech discards the previous selection")
+                    try await wait("new passage starts"){r.speech.playing}
+                    try await wait("all sentences finish"){!r.speech.isActive}
+                    try check(!r.speech.playing,"multi-sentence playback finishes cleanly")
+                    r.speech.toggle("A sentence that is cancelled during synthesis.")
+                    r.selectTab(r.tabs[1].entry.id);await pause()
+                    try check(!r.speech.isActive,"switching documents cancels synthesis")
+                    r.selectTab(pdfTab.entry.id);r.dismissBubble();pdf.clearSelection()
+                }
                 try chooseNote(r,marked!);await pause()
                 let chinese=pdf.document!.findString("内容",withOptions:[]).first!
                 pdf.setCurrentSelection(chinese,animate:false);try chooseNote(r,pdf.excerpt()!);await pause()
@@ -140,6 +167,14 @@ private enum Failure:Error {case check(String)}
                 try await wait("Markdown mark geometry"){!md.geometry.marks.isEmpty}
                 let rect=md.rect(md.geometry.marks[0].rects[0]);let p=md.web.convert(CGPoint(x:rect.midX,y:rect.midY),to:nil)
                 try check(r.margins.markedExcerpt(at:p) != nil,"Markdown highlight can be annotated without reselection")
+                if CommandLine.arguments.contains("--voice") {
+                    let mdMenu=r.selectionMenu(for:r.margins.markedExcerpt(at:p)!)
+                    guard let read=mdMenu.items.first(where:{$0.title=="美音朗读"}) else{throw Failure.check("No voice action on Markdown mark")}
+                    r.contextAction(read)
+                    try await wait("Markdown read aloud"){r.speech.playing}
+                    try check(!r.speech.usingSystemVoice && r.speech.passage.range(of:"[一-龥]",options:.regularExpression)==nil,"Markdown mark plays only English with Kokoro")
+                    r.stopSpeaking()
+                }
                 let mdA=md.web.convert(CGPoint(x:120,y:140),to:nil),mdB=md.web.convert(CGPoint(x:360,y:200),to:nil)
                 try await box(r,mdA,mdB)
                 try await wait("Markdown region"){r.margins.book.regions.count==1}

@@ -35,6 +35,7 @@ final class Card: NSView {
     let spinner = NSProgressIndicator()
     var pin: (() -> Void)?, dismiss: (() -> Void)?
     let head = DragHeader()
+    let speaker=NSButton()
     init() {
         super.init(frame: .zero)
         wantsLayer = true; layer?.cornerRadius = 10; layer?.borderWidth = 1
@@ -56,6 +57,8 @@ final class Card: NSView {
         glyph.contentTintColor = accent
         let space = NSView()
         var actions: [NSView] = [glyph,title,spinner,space]
+        speaker.bezelStyle = .rounded; speaker.imagePosition = .imageOnly
+        actions.append(speaker)
         actions.append(control("", "sidebar.right","将此原文送到右侧翻译",self,#selector(pinNow)))
         actions.append(control("", "xmark","关闭译文",self,#selector(closeNow)))
         head.orientation = .horizontal; head.alignment = .centerY; head.spacing=7
@@ -161,6 +164,8 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
     private var draggedTop:NSPoint?
     let metadata = label("",11)
     let engine = Translator()
+    let speech=ReadAloud()
+    private var stopReading:NSButton!
     private var translateButton: NSButton!, terminalButton: NSButton!, wordsButton:NSButton!, notesButton:NSButton!, bookmarksButton:NSButton!
     private(set) var terminal: TerminalPane?
     private(set) var side: Side = .none
@@ -191,7 +196,10 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
         notesButton=control("Note","note.text","文献笔记 · Shift＋空格拖动框选",self,#selector(toggleNotes))
         terminalButton=control("终端","terminal","右侧终端（⌃\u{60}）",self,#selector(toggleTerminal))
         metadata.textColor = .secondaryLabelColor
-        let toolbar=row([openButton,bookmarksButton,metadata,NSView(),translateButton,wordsButton,notesButton,terminalButton],spacing:10)
+        stopReading=control("停止朗读","stop.fill","停止朗读（Esc）",self,#selector(stopSpeaking))
+        stopReading.isHidden=true
+        metadata.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        let toolbar=row([openButton,bookmarksButton,metadata,NSView(),stopReading,translateButton,wordsButton,notesButton,terminalButton],spacing:10)
         toolbar.edgeInsets=NSEdgeInsets(top:0,left:14,bottom:0,right:14)
         toolbar.translatesAutoresizingMaskIntoConstraints=false; root.addSubview(toolbar)
         tabBar.translatesAutoresizingMaskIntoConstraints=false; root.addSubview(tabBar)
@@ -246,6 +254,14 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
             if translated==nil {self.manual.run()} else {self.saveDraft()}
         }
         bubble.dismiss = { [weak self] in self?.draggedTop=nil; self?.dismissBubble() }
+        bubble.speaker.target=self; bubble.speaker.action = #selector(readOriginal)
+        speech.changed = { [weak self] in self?.updateSpeaker() }
+        speech.failed = { [weak self] in
+            guard let self else{return}
+            let alert=NSAlert();alert.messageText="无法播放美音朗读"
+            alert.informativeText="请检查音频输出和本机英语语音。"
+            alert.beginSheetModal(for:self.window)
+        }
         manual.submit = { [weak self] in self?.translateManual($0) }
         manual.edited = { [weak self] in self?.engine.cancel("manual") }
         if let d=try? Data(contentsOf:library.base.appendingPathComponent("draft.json")),
@@ -255,6 +271,7 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
         keyMonitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.keyUp,.flagsChanged,.leftMouseDown,.leftMouseDragged,.leftMouseUp,.rightMouseDown]) { [weak self] e in
             guard let r=self, e.window === r.window else { return e }
             if e.type == .keyDown {
+                if e.keyCode==53 && r.speech.isActive {r.speech.stop();return nil}
                 let flags=e.modifierFlags.intersection([.command,.control,.option,.shift])
                 let documentFocused=(r.window.firstResponder as? NSView).map{view in r.activeTab?.view.map{view.isDescendant(of:$0)} ?? false} ?? false
                 if e.keyCode==3 && (flags == .command || (flags == .control && documentFocused)) {r.showFind();return nil}
@@ -384,7 +401,7 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
             let next=min(index,tabs.count-1)
             do {try activate(tabs[next]); return} catch {tabs.remove(at:next)}
         }
-        clear(); activeTab=nil; draggedTop=nil; margins.bind();bookmarks.bind();documentSearch.bind()
+        speech.stop();clear(); activeTab=nil; draggedTop=nil; margins.bind();bookmarks.bind();documentSearch.bind()
         empty.isHidden=false; metadata.stringValue=""; window.title="Hy-translator"
     }
     private func activate(_ tab:ReadingTab) throws {
@@ -415,6 +432,7 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
         }
         if let old=activeTab,let view=old.pdf {old.position=PagePosition(view) ?? old.position}
         // A tab click leaves the visible translation, including its stream, on screen.
+        speech.stop()
         resetSelectionTracking()
         translatedRanges=[]
         if bubble.superview == nil { draggedTop=nil }
@@ -512,6 +530,7 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
                 let version=self.revision
                 self.translatedRanges=ranges
                 self.source=text; self.anchor=rect; self.result=""; self.busy=true; self.failed=false
+                self.updateSpeaker()
                 self.placeBubble()
                 if text.count > 5000 { self.engine.cancel("follow"); self.busy=false; self.failed=true; self.result="选区超过 5,000 字符，请分段划选。" }
                 self.paint()
@@ -526,6 +545,17 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
             pending=task; DispatchQueue.main.asyncAfter(deadline:.now()+0.38,execute:task)
         }
         schedule()
+    }
+    @objc func readOriginal(){speech.toggle(source)}
+    @objc func stopSpeaking(){speech.stop()}
+    private func updateSpeaker() {
+        stopReading.isHidden = !speech.isActive
+        let english=EnglishPassage.clean(source)
+        bubble.speaker.isHidden=english.isEmpty
+        let active=speech.isActive && speech.passage==english
+        let title=active ? "停止朗读（Esc）":"美音朗读英文原文"
+        bubble.speaker.image=NSImage(systemSymbolName:active ? "stop.fill":"speaker.wave.2",accessibilityDescription:title)
+        bubble.speaker.toolTip=title; bubble.speaker.setAccessibilityLabel(title)
     }
     private func paint() {
         bubble.show(source,result,busy,failed)
@@ -620,6 +650,7 @@ final class Reader: NSObject, NSWindowDelegate, NSSplitViewDelegate {
     func windowDidResize(_ notification:Notification) { margins.invalidate(); if bubble.superview != nil { placeBubble() } }
     func windowDidResignKey(_ notification:Notification) {margins.cancelGesture()}
     func stop() {
+        speech.stop()
         documentSearch.cancel()
         margins.detach()
         if let keyMonitor {NSEvent.removeMonitor(keyMonitor); self.keyMonitor=nil}
