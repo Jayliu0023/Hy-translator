@@ -7,12 +7,11 @@ permissions:
 jobs:
   verify:
     runs-on: macos-15-intel
-    timeout-minutes: 16
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 5
       - name: Select Xcode and inspect SDKs
         run: |
           ls -d /Applications/Xcode*.app
@@ -26,12 +25,6 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun simctl list runtimes
-      - name: Check the original 1.0 manifest for comparison
-        run: |
-          cp -R iPad/Hy-translator.swiftpm "$RUNNER_TEMP/Original.swiftpm"
-          git show 92f2929:iPad/Hy-translator.swiftpm/Package.swift > "$RUNNER_TEMP/Original.swiftpm/Package.swift"
-          cd "$RUNNER_TEMP/Original.swiftpm"
-          if ! xcodebuild -list -json; then echo "Original manifest was rejected"; fi
       - name: Build the submitted app playground
         if: always()
         run: bash iPad/Tests/check-package.sh

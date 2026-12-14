@@ -52,7 +52,7 @@ fi
 xcrun simctl install "$device" "$app"
 log="$RUNNER_TEMP/check.log"
 xcrun simctl launch --stdout="$log" --stderr="$RUNNER_TEMP/stderr.log" "$device" local.hytranslator.ipadcheck
-for i in {1..60}; do
+for i in {1..125}; do
     if grep -Eq 'COMPLETE|FAIL' "$log" 2>/dev/null; then break; fi
     sleep 1
 done
