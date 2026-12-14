@@ -29,8 +29,12 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, ObservableObject {
         synth.speak(item)
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let completed = ObjectIdentifier(utterance)
         Task { @MainActor in
-            if self.current === utterance { self.current = nil; self.playing = false }
+            if let current = self.current, ObjectIdentifier(current) == completed {
+                self.current = nil
+                self.playing = false
+            }
         }
     }
 }

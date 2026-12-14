@@ -10,7 +10,7 @@ build_dir=$(mktemp -d)
 trap 'rm -rf "$build_dir"' EXIT
 app="$build_dir/HyPadCheck.app"
 mkdir -p "$app/Contents/MacOS"
-swiftc -parse-as-library -typecheck -target arm64-apple-macos15.0 LocalTranslation.swift
+swiftc -parse-as-library -swift-version 6 -emit-object -target arm64-apple-macos15.0 LocalTranslation.swift -o "$build_dir/HyTranslation.o"
 swiftc -sdk "$sdk" -target arm64-apple-ios18.0-macabi -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" \
     -I "$sdk/System/iOSSupport/usr/include" -L "$sdk/System/iOSSupport/usr/lib" -swift-version 5 \
     -parse-as-library -D IPAD_CHECK *.swift~Package.swift ../Tests/DeviceChecks.swift -o "$app/Contents/MacOS/HyPadCheck"
